@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador: Experimento de Faraday</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --panel-bg: rgba(30, 30, 30, 0.7);
+            --border-color: rgba(255, 255, 255, 0.15);
+            --accent: #3498db;
+            --text: #ecf0f1;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(circle at center, #1f2326 0%, #0d0f12 100%);
+            color: var(--text);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Dashboard Container */
+        #dashboard {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 30px;
+            background: var(--panel-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            padding: 20px 40px;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            z-index: 10;
+            align-items: center;
+        }
+
+        /* Controls Section */
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            padding-right: 30px;
+            border-right: 1px solid var(--border-color);
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+        }
+
+        label {
+            font-size: 14px;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+
+        select, button {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: 1px solid var(--border-color);
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            outline: none;
+        }
+
+        select:hover, button:hover {
+            background: rgba(255, 255, 255, 0.2);
+            border-color: var(--accent);
+        }
+
+        button:active {
+            transform: scale(0.96);
+        }
+
+        /* Custom Checkbox */
+        .checkbox-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+        }
+
+        .checkbox-wrapper input[type="checkbox"] {
+            accent-color: var(--accent);
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        /* Voltmeter */
+        .meter-container {
+            position: relative;
+            width: 200px;
+            height: 110px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .meter-title {
+            position: absolute;
+            bottom: -5px;
+            font-size: 12px;
+            color: #aaa;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        .meter-scale {
+            position: relative;
+            width: 180px;
+            height: 90px;
+            border-top-left-radius: 100px;
+            border-top-right-radius: 100px;
+            border: 2px solid #555;
+            border-bottom: none;
+            background: linear-gradient(180deg, #2a2a2a 0%, #1a1a1a 100%);
+            overflow: hidden;
+            box-shadow: inset 0 5px 15px rgba(0,0,0,0.5);
+        }
+
+        /* Ticks and marks */
+        .tick {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: 2px;
+            height: 100%;
+            transform-origin: bottom center;
+        }
+        
+        .tick::after {
+            content: '';
+            position: absolute;
+            top: 5px;
+            left: 0;
+            width: 100%;
+            height: 10px;
+            background: #888;
+        }
+
+        .tick.zero::after { background: #fff; height: 15px; }
+        .tick.plus::after { background: #e74c3c; height: 12px; }
+        .tick.minus::after { background: #3498db; height: 12px; }
+
+        .tick-label {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform-origin: bottom center;
+            font-size: 14px;
+            font-weight: bold;
+            color: #ddd;
+        }
+
+        .meter-needle {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            width: 4px;
+            height: 85px;
+            background: #e74c3c;
+            transform-origin: bottom center;
+            transform: translateX(-50%) rotate(0deg);
+            border-radius: 2px 2px 0 0;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+            transition: transform 0.05s linear;
+            z-index: 2;
+        }
+
+        .meter-pin {
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 16px;
+            height: 16px;
+            background: #ccc;
+            border-radius: 50%;
+            border: 3px solid #333;
+            z-index: 3;
+        }
+
+        /* Lightbulb */
+        .bulb-container {
+            position: relative;
+            width: 80px;
+            height: 110px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding-left: 20px;
+            border-left: 1px solid var(--border-color);
+        }
+
+        .bulb-glow {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            background: radial-gradient(circle, rgba(255,230,100,0.8) 0%, rgba(255,200,0,0.4) 40%, rgba(0,0,0,0) 80%);
+            border-radius: 50%;
+            top: 15px;
+            opacity: 0;
+            transition: opacity 0.05s linear;
+            filter: blur(5px);
+            z-index: 0;
+        }
+
+        .bulb-svg {
+            width: 50px;
+            height: 70px;
+            z-index: 1;
+            position: relative;
+        }
+
+        /* Canvas */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Instructions overlay */
+        .instructions {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.6);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            color: #aaa;
+            pointer-events: none;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="dashboard">
+        <div class="controls">
+            <div class="control-group">
+                <label for="turns-select">Número de Espiras:</label>
+                <select id="turns-select">
+                    <option value="1">1 Espira</option>
+                    <option value="2">2 Espiras</option>
+                    <option value="4" selected>4 Espiras</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <button id="invert-btn">Invertir Polos (N ⇄ S)</button>
+            </div>
+            <label class="checkbox-wrapper">
+                <input type="checkbox" id="field-lines-cb" checked>
+                Mostrar líneas de campo
+            </label>
+        </div>
+
+        <div class="meter-container">
+            <div class="meter-scale">
+                <div class="tick minus" style="transform: translateX(-50%) rotate(-40deg);"></div>
+                <div class="tick plus" style="transform: translateX(-50%) rotate(40deg);"></div>
+                <div class="tick zero" style="transform: translateX(-50%) rotate(0deg);"></div>
+                
+                <div class="tick-label" style="transform: translate(-50%, 0) rotate(-40deg) translateY(-60px) rotate(40deg);">-</div>
+                <div class="tick-label" style="transform: translate(-50%, 0) rotate(40deg) translateY(-60px) rotate(-40deg);">+</div>
+                <div class="tick-label" style="transform: translate(-50%, 0) rotate(0deg) translateY(-65px);">0</div>
+            </div>
+            <div class="meter-needle" id="needle"></div>
+            <div class="meter-pin"></div>
+            <div class="meter-title">VOLTÍMETRO</div>
+        </div>
+
+        <div class="bulb-container">
+            <div class="bulb-glow" id="bulb-glow"></div>
+            <svg class="bulb-svg" viewBox="0 0 24 24" fill="none" stroke="#7f8c8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18h6" />
+                <path d="M10 22h4" />
+                <path d="M12 2v1" />
+                <path d="M12 11v1" />
+                <path d="M12 7v1" />
+                <path d="M15.5 15.5l.5-.5" />
+                <path d="M8.5 15.5l-.5-.5" />
+                <circle cx="12" cy="10" r="7" stroke="#95a5a6" fill="rgba(255,255,255,0.05)" id="bulb-glass"/>
+            </svg>
+        </div>
+    </div>
+
+    <canvas id="simCanvas"></canvas>
+
+    <div class="instructions">
+        Arrastra el imán con el mouse a través de la bobina para inducir corriente.
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI Elements
+        const turnsSelect = document.getElementById('turns-select');
+        const invertBtn = document.getElementById('invert-btn');
+        const fieldLinesCb = document.getElementById('field-lines-cb');
+        const needle = document.getElementById('needle');
+        const bulbGlow = document.getElementById('bulb-glow');
+        const bulbGlass = document.getElementById('bulb-glass');
+
+        // State variables
+        let width, height;
+        let isNRight = true; // Por defecto el polo Norte apunta a la derecha
+        let turns = 4;
+        let showFieldLines = true;
+        
+        // Física y Animación
+        let currentVoltage = 0;
+        let lastMagnetX = 0;
+        let velocity = 0;
+
+        // Geometría de los objetos
+        const coilSpacing = 25;
+        const coilRadiusY = 80;
+        const coilRadiusX = 35;
+        
+        const magnet = {
+            width: 240,
+            height: 60,
+            x: 0,
+            y: 0,
+            isDragging: false
+        };
+
+        function resize() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            
+            // Posición inicial del imán (a la izquierda)
+            if(magnet.x === 0) {
+                magnet.x = width * 0.15;
+            }
+            magnet.y = height / 2 - magnet.height / 2;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Control Listeners
+        turnsSelect.addEventListener('change', (e) => {
+            turns = parseInt(e.target.value);
+        });
+
+        invertBtn.addEventListener('click', () => {
+            isNRight = !isNRight;
+        });
+
+        fieldLinesCb.addEventListener('change', (e) => {
+            showFieldLines = e.target.checked;
+        });
+
+        // Eventos del Mouse para arrastrar
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+
+            if (mouseX >= magnet.x && mouseX <= magnet.x + magnet.width &&
+                mouseY >= magnet.y && mouseY <= magnet.y + magnet.height) {
+                magnet.isDragging = true;
+                canvas.style.cursor = 'grabbing';
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            magnet.isDragging = false;
+            canvas.style.cursor = 'default';
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (magnet.isDragging) {
+                const rect = canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                // Bloqueado en el eje X, centrado en el mouse
+                magnet.x = mouseX - magnet.width / 2;
+                
+                // Limitar al canvas
+                if (magnet.x < 0) magnet.x = 0;
+                if (magnet.x + magnet.width > width) magnet.x = width - magnet.width;
+            } else {
+                // Actualizar cursor si hace hover
+                const rect = canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+                if (mouseX >= magnet.x && mouseX <= magnet.x + magnet.width &&
+                    mouseY >= magnet.y && mouseY <= magnet.y + magnet.height) {
+                    canvas.style.cursor = 'grab';
+                } else {
+                    canvas.style.cursor = 'default';
+                }
+            }
+        });
+
+        // Dibujar las líneas de campo magnético
+        function drawFieldLines() {
+            if (!showFieldLines) return;
+
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 8]);
+            
+            const nColor = 'rgba(231, 76, 60, 0.4)';
+            const sColor = 'rgba(52, 152, 219, 0.4)';
+            
+            const rightPoleX = magnet.x + magnet.width;
+            const leftPoleX = magnet.x;
+            const centerY = magnet.y + magnet.height / 2;
+            
+            const rightColor = isNRight ? nColor : sColor;
+            const leftColor = isNRight ? sColor : nColor;
+
+            // Dibujar 4 líneas arriba y 4 abajo
+            for(let i=1; i<=4; i++) {
+                let arcOffset = i * 40;
+                let spreadY = i * 15;
+                
+                // Arriba
+                ctx.beginPath();
+                const gradTop = ctx.createLinearGradient(rightPoleX, centerY, leftPoleX, centerY);
+                gradTop.addColorStop(0, rightColor);
+                gradTop.addColorStop(1, leftColor);
+                ctx.strokeStyle = gradTop;
+                
+                ctx.moveTo(rightPoleX, centerY - spreadY);
+                ctx.bezierCurveTo(
+                    rightPoleX + arcOffset, centerY - arcOffset * 1.5,
+                    leftPoleX - arcOffset, centerY - arcOffset * 1.5,
+                    leftPoleX, centerY - spreadY
+                );
+                ctx.stroke();
+
+                // Abajo
+                ctx.beginPath();
+                const gradBot = ctx.createLinearGradient(rightPoleX, centerY, leftPoleX, centerY);
+                gradBot.addColorStop(0, rightColor);
+                gradBot.addColorStop(1, leftColor);
+                ctx.strokeStyle = gradBot;
+
+                ctx.moveTo(rightPoleX, centerY + spreadY);
+                ctx.bezierCurveTo(
+                    rightPoleX + arcOffset, centerY + arcOffset * 1.5,
+                    leftPoleX - arcOffset, centerY + arcOffset * 1.5,
+                    leftPoleX, centerY + spreadY
+                );
+                ctx.stroke();
+            }
+            ctx.setLineDash([]); // Reset
+        }
+
+        // Dibujar el Imán
+        function drawMagnet() {
+            const y = magnet.y;
+            const w = magnet.width;
+            const h = magnet.height;
+            const hw = w / 2;
+            
+            const nColor = '#e74c3c'; // Rojo
+            const sColor = '#3498db'; // Azul
+
+            // Izquierda
+            ctx.fillStyle = isNRight ? sColor : nColor;
+            ctx.fillRect(magnet.x, y, hw, h);
+            
+            // Derecha
+            ctx.fillStyle = isNRight ? nColor : sColor;
+            ctx.fillRect(magnet.x + hw, y, hw, h);
+
+            // Borde y Brillo
+            ctx.strokeStyle = '#222';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(magnet.x, y, w, h);
+            
+            ctx.fillStyle = 'rgba(255,255,255,0.15)';
+            ctx.fillRect(magnet.x, y, w, h/3);
+
+            // Textos
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 30px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            const leftText = isNRight ? 'S' : 'N';
+            const rightText = isNRight ? 'N' : 'S';
+            
+            ctx.fillText(leftText, magnet.x + hw/2, y + h/2);
+            ctx.fillText(rightText, magnet.x + hw + hw/2, y + h/2);
+        }
+
+        // Dibujar parte trasera de la bobina
+        function drawCoilBack(centerX, centerY) {
+            ctx.strokeStyle = '#c0392b'; // Sombra del cobre
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            
+            const startX = centerX - ((turns - 1) * coilSpacing) / 2;
+            
+            for(let i=0; i<turns; i++) {
+                ctx.beginPath();
+                ctx.ellipse(startX + i * coilSpacing, centerY, coilRadiusX, coilRadiusY, 0, Math.PI/2, 3*Math.PI/2);
+                ctx.stroke();
+            }
+            
+            // Dibujar cables hacia el panel
+            ctx.beginPath();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#888';
+            ctx.moveTo(startX, centerY - coilRadiusY);
+            ctx.lineTo(startX, centerY - coilRadiusY - 50);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(startX + (turns-1) * coilSpacing, centerY - coilRadiusY);
+            ctx.lineTo(startX + (turns-1) * coilSpacing, centerY - coilRadiusY - 50);
+            ctx.stroke();
+        }
+
+        // Dibujar parte delantera de la bobina
+        function drawCoilFront(centerX, centerY) {
+            ctx.strokeStyle = '#e67e22'; // Brillo del cobre
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            
+            const startX = centerX - ((turns - 1) * coilSpacing) / 2;
+            
+            for(let i=0; i<turns; i++) {
+                ctx.beginPath();
+                ctx.ellipse(startX + i * coilSpacing, centerY, coilRadiusX, coilRadiusY, 0, -Math.PI/2, Math.PI/2);
+                ctx.stroke();
+            }
+        }
+
+        // Bucle Principal de Renderizado y Física
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            
+            const coilCenterX = width / 2;
+            const coilCenterY = height / 2;
+
+            // --- LÓGICA FÍSICA (Ley de Faraday / Lenz) ---
+            
+            // Calcular velocidad del imán (diferencial de posición)
+            velocity = magnet.x - lastMagnetX;
+            lastMagnetX = magnet.x;
+
+            const magnetCenterX = magnet.x + magnet.width / 2;
+            const distFromCenter = coilCenterX - magnetCenterX; // Positivo si imán está a la izq
+            
+            // Gradiente de flujo aproximado (derivada espacial de una campana de Gauss)
+            // Pico de cambio cerca de los bordes de la bobina, 0 en el centro exacto
+            const fluxGradient = Math.sign(distFromCenter) * Math.exp(-Math.pow(distFromCenter / 120, 2));
+            
+            // Polaridad: Si el Norte está a la derecha, multiplicador 1. Si está invertido, -1.
+            const polarityFactor = isNRight ? 1 : -1;
+            
+            // Sensibilidad y escala base
+            const sensitivity = 0.5;
+            
+            // Voltaje inducido objetivo (E = -N * dPhi/dt)
+            // dPhi/dt = fluxGradient * velocity
+            let targetVoltage = turns * velocity * fluxGradient * polarityFactor * sensitivity;
+            
+            // Si no se mueve, no hay cambio de flujo, el voltaje cae a 0 inmediatamente
+            if (velocity === 0) {
+                targetVoltage = 0;
+            }
+
+            // Suavizado (inercia de la aguja)
+            currentVoltage += (targetVoltage - currentVoltage) * 0.2;
+
+            // Actualizar Interfaz (UI)
+            // Ángulo máximo +-45 grados
+            let needleAngle = Math.max(-45, Math.min(45, currentVoltage * 2));
+            needle.style.transform = `translateX(-50%) rotate(${needleAngle}deg)`;
+
+            // Brillo bombilla (0 a 1)
+            let brightness = Math.min(1, Math.abs(currentVoltage) / 15);
+            bulbGlow.style.opacity = brightness;
+            
+            if(brightness > 0.1) {
+                bulbGlass.setAttribute("fill", `rgba(255, 230, 100, ${brightness * 0.8})`);
+                bulbGlass.setAttribute("stroke", "#f1c40f");
+            } else {
+                bulbGlass.setAttribute("fill", "rgba(255,255,255,0.05)");
+                bulbGlass.setAttribute("stroke", "#95a5a6");
+            }
+
+            // --- RENDERIZADO VISUAL ---
+            
+            drawFieldLines();
+            drawCoilBack(coilCenterX, coilCenterY);
+            drawMagnet();
+            drawCoilFront(coilCenterX, coilCenterY);
+
+            requestAnimationFrame(animate);
+        }
+
+        // Iniciar
+        lastMagnetX = magnet.x;
+        animate();
+
+    </script>
+</body>
+</html>
